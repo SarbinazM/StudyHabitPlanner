@@ -1,0 +1,126 @@
+enum class ActivityType(val label: String) {
+    KOTLIN("Kotlin dasturlash"),
+    WEB("Veb dasturlash (HTML/CSS/JS)"),
+    ENGLISH("Ingliz tili"),
+    READING("Kitob o'qish"),
+    PRACTICE("Amaliy mashq")
+}
+
+abstract class StudyTask(
+    val id: Int,
+    val title: String,
+    val minutes: Int
+) {
+    init {
+        require(minutes > 0) { "Davomiylik 0 daqiqadan katta bo'lishi kerak!" }
+    }
+
+    abstract fun effectivePoints(): Int
+    open fun info(): String = "#$id | $title (${formatDuration(minutes)})"
+
+    protected fun formatDuration(totalMinutes: Int): String {
+        val hours = totalMinutes / 60
+        val mins = totalMinutes % 60
+        return when {
+            hours > 0 && mins > 0 -> "${hours} soat ${mins} daq"
+            hours > 0 -> "${hours} soat"
+            else -> "${mins} daq"
+        }
+    }
+}
+
+class CoreLesson(
+    id: Int,
+    title: String,
+    minutes: Int,
+    val topic: ActivityType,
+    var completed: Boolean = false
+) : StudyTask(id, title, minutes) {
+
+    override fun effectivePoints(): Int = if (completed) minutes * 2 else 0
+
+    override fun info(): String {
+        val status = if (completed) "Bajarildi" else "Rejada"
+        return "[$status] #$id | ${topic.label}: $title | ${formatDuration(minutes)} | Ball: ${effectivePoints()}"
+    }
+}
+
+class BonusHabit(
+    id: Int,
+    title: String,
+    minutes: Int,
+    val streakDays: Int
+) : StudyTask(id, title, minutes) {
+
+    override fun effectivePoints(): Int = minutes + (streakDays * 10)
+
+    override fun info(): String {
+        return "[ODAT] #$id | $title (${streakDays} kunlik seriya) | ${formatDuration(minutes)} | Ball: ${effectivePoints()}"
+    }
+}
+
+class StudyPlanner(private val dailyTargetMinutes: Int) {
+    private val tasks = mutableListOf<StudyTask>()
+    private var nextId = 1
+
+    fun addLesson(title: String, minutes: Int, topic: ActivityType, completed: Boolean = false): CoreLesson {
+        val item = CoreLesson(nextId++, title, minutes, topic, completed)
+        tasks.add(item)
+        return item
+    }
+
+    fun addHabit(title: String, minutes: Int, streakDays: Int): BonusHabit {
+        val item = BonusHabit(nextId++, title, minutes, streakDays)
+        tasks.add(item)
+        return item
+    }
+
+    fun markCompleted(id: Int): Boolean {
+        val found = tasks.filterIsInstance<CoreLesson>().find { it.id == id } ?: return false
+        found.completed = true
+        return true
+    }
+
+    fun totalPlannedMinutes(): Int = tasks.sumOf { it.minutes }
+
+    fun completedMinutes(): Int =
+        tasks.sumOf { task ->
+            when (task) {
+                is CoreLesson -> if (task.completed) task.minutes else 0
+                is BonusHabit -> task.minutes
+                else -> 0
+            }
+        }
+
+    fun totalPoints(): Int = tasks.sumOf { it.effectivePoints() }
+
+    fun printDailySummary() {
+        val doneMins = completedMinutes()
+        val progress = ((doneMins.toDouble() / dailyTargetMinutes) * 100).coerceAtMost(100.0)
+
+        println("==========================================")
+        println("       KUNLIK O'QUV REJASI HISOBOTI")
+        println("==========================================")
+        println("Kunlik maqsad:    $dailyTargetMinutes daq")
+        println("Bajarilgan vaqt:  $doneMins daq (${"%.1f".format(progress)}%)")
+        println("Jami rejalasht.:  ${totalPlannedMinutes()} daq")
+        println("Jami ball:        ${totalPoints()}")
+        println("------------------------------------------")
+        tasks.forEach { println(it.info()) }
+        println("==========================================")
+    }
+}
+
+fun main() {
+    val planner = StudyPlanner(dailyTargetMinutes = 180)
+
+    val l1 = planner.addLesson("OOP meros va override mashqi", 60, ActivityType.KOTLIN, completed = true)
+    val l2 = planner.addLesson("Grid va Flexbox maket", 45, ActivityType.WEB, completed = false)
+    val h1 = planner.addHabit("Kunlik inglizcha 10 ta so'z", 20, streakDays = 5)
+
+    planner.markCompleted(l2.id)
+    planner.addHabit("Kechki 20 bet kitob", 25, streakDays = 3)
+
+    println("Birinchi dars ID: ${l1.id}")
+    planner.printDailySummary()
+}
